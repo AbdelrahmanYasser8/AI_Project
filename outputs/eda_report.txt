@@ -1,0 +1,214 @@
+
+==============================================================================
+1. OVERVIEW
+==============================================================================
+train.csv: 3539 rows x 38 columns
+test.csv : 885 rows x 37 columns
+Features (without id and Target): 36  (codes 9, binary 8, numbers 19)
+Header names with hidden tabs/spaces (stripped): ['Daytime/evening attendance\t']
+Code columns stored as float because of nulls: ["Mother's qualification", "Father's qualification", "Mother's occupation", "Father's occupation", 'Debtor', 'Tuition fees up to date', 'Gender', 'Scholarship holder']
+
+==============================================================================
+2. MISSING VALUES
+==============================================================================
+                          column  train_nulls  train_pct  test_nulls  test_pct               plan
+                 Admission grade          146       4.13          26      2.94             Median
+             Mother's occupation          144       4.07          35      3.95      Most frequent
+             Father's occupation          136       3.84          43      4.86      Most frequent
+  Previous qualification (grade)          121       3.42          32      3.62             Median
+Curricular units 1st sem (grade)          117       3.31          21      2.37        0 or median
+Curricular units 2nd sem (grade)          111       3.14          34      3.84        0 or median
+          Father's qualification          106       3.00          24      2.71      Most frequent
+          Mother's qualification          106       3.00          26      2.94      Most frequent
+               Age at enrollment          106       3.00          28      3.16             Median
+                          Debtor           78       2.20          12      1.36      Most frequent
+         Tuition fees up to date           75       2.12          15      1.69      Most frequent
+              Scholarship holder           70       1.98          12      1.36      Most frequent
+               Unemployment rate           69       1.95          11      1.24 Exact, from period
+                          Gender           68       1.92          10      1.13      Most frequent
+
+Columns with nulls: 14 of 36; Target nulls: 0
+Train rows with a null: 1223 (34.6%), most in one row: 3  -> fill, don't drop
+Rows with a null, by class (%): {'Graduate': 32.3, 'Dropout': 37.0, 'Enrolled': 36.5}
+
+==============================================================================
+3. DUPLICATES
+==============================================================================
+  dup_ids: 0
+  dup_rows: 0
+  dup_features: 0
+  train_test_overlap: 0
+  shared_ids: 0
+
+==============================================================================
+4. GARBAGE VALUES (outside the valid range)
+==============================================================================
+                                column  lo  hi  train_below  train_above  train_total  test_total  train_x10  test_x10                    worst
+                       Admission grade   0 200            5           38           43          10         15         5 [1361.0, 1331.0, 1300.0]
+      Curricular units 2nd sem (grade)   0  20            7           35           42          11         14         5 [159.25, 158.75, 156.57]
+      Curricular units 1st sem (grade)   0  20            8           30           38          15         13         9 [139.57, 136.67, 135.71]
+        Previous qualification (grade)   0 200            8           29           37          16         12         4 [1540.0, 1400.0, 1360.0]
+                     Age at enrollment  15  80            6           29           35           9          0         0    [999.0, 150.0, 130.0]
+Curricular units 1st sem (evaluations)   0  99            9            7           16           4          0         0    [190.0, 186.0, 182.0]
+Curricular units 2nd sem (evaluations)   0  99            9            3           12           4          0         0     [188.0, 104.0, -5.0]
+   Curricular units 1st sem (enrolled)   0  99            5            6           11           5          0         0    [198.0, 197.0, 171.0]
+   Curricular units 2nd sem (enrolled)   0  99            8            2           10           3          0         0     [151.0, 130.0, -5.0]
+
+Train rows with a garbage value: 234 (6.6%); test rows: 73 (8.2%)
+  -> 77 of the 321 values (train + test) are a real grade x 10 and are divided by 10;
+     the other 244 become nulls and are filled (app/DECISIONS.md D2)
+
+==============================================================================
+5. CONSISTENCY CHECKS
+==============================================================================
+  1st sem: approved > enrolled               0
+  1st sem: grade > 0 with 0 approved         0
+  1st sem: grade 0 with units approved       0
+  1st sem: approved with 0 evaluations       0
+  2nd sem: approved > enrolled               0
+  2nd sem: grade > 0 with 0 approved         0
+  2nd sem: grade 0 with units approved       0
+  2nd sem: approved with 0 evaluations       0
+  Portuguese but International = 1           0
+  Foreign but International = 0              0
+  Students with 0 units enrolled: {'1st': 137, '2nd': 136}
+
+==============================================================================
+6. OUTLIERS (inside the valid range, IQR rule)
+==============================================================================
+                                        column    q1         q3  low_fence  high_fence  outliers  pct  min        max            note
+              Curricular units 2nd sem (grade)  11.0  13.333333       7.50       16.83       654 19.2  0.0  18.571429   Real 0 grades
+              Curricular units 1st sem (grade)  11.0  13.350000       7.48       16.88       569 16.8  0.0  18.875000   Real 0 grades
+           Curricular units 1st sem (credited)   0.0   0.000000       0.00        0.00       466 13.2  0.0  20.000000       Usually 0
+           Curricular units 2nd sem (credited)   0.0   0.000000       0.00        0.00       433 12.2  0.0  19.000000       Usually 0
+                             Age at enrollment  19.0  25.000000      10.00       34.00       349 10.3 17.0  79.000000 Mature students
+           Curricular units 1st sem (enrolled)   5.0   7.000000       2.00       10.00       354 10.0  0.0  50.000000    Unusual load
+           Curricular units 2nd sem (enrolled)   5.0   7.000000       2.00       10.00       313  8.9  0.0  45.000000    Unusual load
+Curricular units 1st sem (without evaluations)   0.0   0.000000       0.00        0.00       229  6.5  0.0  12.000000       Usually 0
+Curricular units 2nd sem (without evaluations)   0.0   0.000000       0.00        0.00       220  6.2  0.0  12.000000       Usually 0
+           Curricular units 1st sem (approved)   3.0   6.000000      -1.50       10.50       145  4.1  0.0  26.000000    Unusual load
+        Curricular units 1st sem (evaluations)   6.0  10.000000       0.00       16.00       137  3.9  0.0  58.000000    Unusual load
+        Curricular units 2nd sem (evaluations)   6.0  10.000000       0.00       16.00       111  3.1  0.0  51.000000    Unusual load
+                               Admission grade 118.3 135.100000      93.10      160.30        67  2.0 95.0 190.000000 High/low grades
+                Previous qualification (grade) 124.0 140.000000     100.00      164.00        64  1.9 95.0 190.000000 High/low grades
+           Curricular units 2nd sem (approved)   2.0   6.000000      -4.00       12.00        35  1.0  0.0  20.000000    Unusual load
+
+0 grades: {'Curricular units 1st sem (grade)': np.float64(15.7), 'Curricular units 2nd sem (grade)': np.float64(18.2)} (real, app/DECISIONS.md D5)
+
+==============================================================================
+7. TARGET AND CLASS IMBALANCE
+==============================================================================
+   class  count  pct                                  meaning
+Graduate   1767 49.9                     Completed the degree
+ Dropout   1137 32.1                  Left without completing
+Enrolled    635 17.9 Still studying after the normal duration
+
+Largest / smallest class: 2.78; always 'Graduate' = 49.9%
+
+==============================================================================
+8. FEATURES vs TARGET (ANOVA F-score)
+==============================================================================
+ rank                                        feature  group  f_score strength
+    1            Curricular units 2nd sem (approved) number   1155.2   STRONG
+    2               Curricular units 2nd sem (grade) number    832.1   STRONG
+    3            Curricular units 1st sem (approved) number    684.9   STRONG
+    4               Curricular units 1st sem (grade) number    532.8   STRONG
+    5                        Tuition fees up to date binary    400.6   STRONG
+    6                             Scholarship holder binary    178.9   MEDIUM
+    7                                         Debtor binary     99.3   MEDIUM
+    8                                         Gender binary     98.6   MEDIUM
+    9                              Age at enrollment number     86.0   MEDIUM
+   10         Curricular units 2nd sem (evaluations) number     50.1   MEDIUM
+   11            Curricular units 2nd sem (enrolled) number     29.5     WEAK
+   12         Curricular units 1st sem (evaluations) number     26.6     WEAK
+   13                 Previous qualification (grade) number     24.5     WEAK
+   14                                Admission grade number     23.6     WEAK
+   15            Curricular units 1st sem (enrolled) number     22.3     WEAK
+   16                                      Displaced binary     21.9     WEAK
+   17                              Application order number     19.3     WEAK
+   18 Curricular units 2nd sem (without evaluations) number     12.5     WEAK
+   19            Curricular units 2nd sem (credited) number     10.4     WEAK
+   20                     Daytime/evening attendance binary      9.2     WEAK
+   21            Curricular units 1st sem (credited) number      8.5     WEAK
+   22                              Unemployment rate number      6.3     WEAK
+   23 Curricular units 1st sem (without evaluations) number      5.7     WEAK
+   24                                            GDP number      4.1     WEAK
+   25                                 Inflation rate number      1.3     WEAK
+   26                      Educational special needs binary      0.5     WEAK
+   27                                  International binary      0.3     WEAK
+
+Mean of key features per class:
+Target                               Graduate  Dropout  Enrolled
+Curricular units 2nd sem (approved)      6.20     1.94      3.97
+Curricular units 2nd sem (grade)        12.70     6.04     11.12
+Curricular units 1st sem (approved)      6.26     2.57      4.25
+Curricular units 1st sem (grade)        12.61     7.27     11.03
+Admission grade                        128.96   125.34    126.13
+Age at enrollment                       22.04    26.10     22.82
+
+Most correlated pairs:
+  +0.943  Curricular units 1st sem (credited)  <->  Curricular units 2nd sem (credited)
+  +0.903  Curricular units 1st sem (approved)  <->  Curricular units 2nd sem (approved)
+  +0.841  Curricular units 1st sem (grade)  <->  Curricular units 2nd sem (grade)
+  +0.757  Curricular units 2nd sem (approved)  <->  Curricular units 2nd sem (grade)
+  +0.697  Curricular units 1st sem (approved)  <->  Curricular units 1st sem (grade)
+  +0.679  Curricular units 1st sem (approved)  <->  Curricular units 2nd sem (grade)
+  +0.675  Curricular units 2nd sem (approved)  <->  Curricular units 1st sem (grade)
+  +0.633  Curricular units 1st sem (credited)  <->  Curricular units 1st sem (approved)
+  +0.614  Curricular units 1st sem (approved)  <->  Curricular units 2nd sem (credited)
+  +0.612  Curricular units 1st sem (evaluations)  <->  Curricular units 2nd sem (evaluations)
+
+==============================================================================
+9. TRAIN vs TEST
+==============================================================================
+                                        column   kind   train    test  shift_sd       new_codes
+                Previous qualification (grade) number 132.616 132.827     0.016              []
+                               Admission grade number 127.290 127.376     0.006              []
+                             Age at enrollment number  23.499  23.471    -0.003              []
+                             Application order number   1.713   1.788     0.057              []
+           Curricular units 1st sem (credited) number   0.717   0.684    -0.014              []
+           Curricular units 1st sem (enrolled) number   6.465   6.416    -0.014              []
+        Curricular units 1st sem (evaluations) number   8.414   8.636     0.048              []
+           Curricular units 1st sem (approved) number   4.715   4.672    -0.014              []
+Curricular units 1st sem (without evaluations) number   0.132   0.159     0.039              []
+           Curricular units 2nd sem (credited) number   0.547   0.521    -0.014              []
+           Curricular units 2nd sem (enrolled) number   6.454   6.365    -0.026              []
+        Curricular units 2nd sem (evaluations) number   8.259   8.202    -0.012              []
+           Curricular units 2nd sem (approved) number   4.430   4.458     0.009              []
+Curricular units 2nd sem (without evaluations) number   0.149   0.156     0.009              []
+              Curricular units 1st sem (grade) number  10.610  10.620     0.002              []
+              Curricular units 2nd sem (grade) number  10.329  10.445     0.023              []
+                             Unemployment rate number  11.553  11.620     0.025              []
+                                Inflation rate number   1.214   1.286     0.053              []
+                                           GDP number   0.040  -0.151    -0.085              []
+                    Daytime/evening attendance number   0.891   0.890    -0.002              []
+                                     Displaced number   0.546   0.557     0.022              []
+                     Educational special needs number   0.012   0.010    -0.016              []
+                                        Debtor number   0.115   0.112    -0.008              []
+                       Tuition fees up to date number   0.881   0.874    -0.023              []
+                                        Gender number   0.358   0.330    -0.059              []
+                            Scholarship holder number   0.243   0.270     0.064              []
+                                 International number   0.026   0.020    -0.036              []
+                                Marital status   code   6.000   6.000       NaN              []
+                              Application mode   code  17.000  16.000       NaN            [27]
+                                        Course   code  17.000  17.000       NaN              []
+                        Previous qualification   code  17.000  12.000       NaN              []
+                                   Nacionality   code  19.000   8.000       NaN       [62, 108]
+                        Mother's qualification   code  28.000  19.000       NaN            [18]
+                        Father's qualification   code  33.000  19.000       NaN            [18]
+                           Mother's occupation   code  30.000  23.000       NaN      [125, 131]
+                           Father's occupation   code  43.000  22.000       NaN [101, 124, 131]
+
+Largest mean shift: 0.085 SD (GDP)
+Unemployment rate is exact from (Inflation, GDP): True
+ Unemployment rate  Inflation rate   GDP
+              15.5             2.8 -4.06
+               9.4            -0.8 -3.12
+              12.7             3.7 -1.70
+              16.2             0.3 -0.92
+               7.6             2.6  0.32
+              13.9            -0.3  0.79
+              10.8             1.4  1.74
+              12.4             0.5  1.79
+              11.1             0.6  2.02
+               8.9             1.4  3.51

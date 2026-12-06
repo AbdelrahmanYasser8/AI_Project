@@ -1,0 +1,4 @@
+* text=auto
+*.bat text eol=crlf
+# Keep the data exactly as it is
+*.csv -text

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Student Analysis</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- The top strip moves the window; Electron draws minimise, maximise and close over its right end. -->
+  <header><b>Student Analysis</b><button id="reload">Reload data (F9)</button></header>
+  <main>
+    <section class="say">
+      <h1 id="title">Reading the data</h1>
+      <p id="text"></p>
+      <div class="ask"><button id="details" hidden>Details</button><button id="why" hidden>Why?</button></div>
+    </section>
+    <section class="show" id="show"></section>
+  </main>
+  <footer>
+    <nav id="steps"></nav>
+    <div class="go"><button id="back" disabled>Back</button><button id="next" class="full" disabled>Next</button></div>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

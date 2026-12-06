@@ -1,0 +1,8 @@
+{
+  "name": "student-data-inspector",
+  "private": true,
+  "description": "Student Analysis: desktop app for the Phase 1 data checks of the Academic Success project.",
+  "main": "main.cjs",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^45.2.1" }
+}
