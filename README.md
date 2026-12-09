@@ -30,6 +30,7 @@ If your code needs a new library, add it to `requirements.txt`. Everyone else th
 | Path | What it is |
 |---|---|
 | `phase1.py` | All the data checks and the preparation |
+| `Academic_Success_Prediction.ipynb` | Phase 1 as a Google Colab notebook (same results as `phase1.py`) |
 | `outputs/` | The prepared files for Phase 2, and the text reports |
 | `original files/` | The data and the project description we were given |
 | `report/` | The Phase 1 documentation |
