@@ -1,4 +1,4 @@
-"""The app's eight screens, built from the results of phase1.py.
+"""The app's eight Phase 1 screens, built from the results of phase1.py.
 
 Each screen has a title, one sentence, one or more views (what the main area shows), the tables
 behind its "Details" button and the questions behind its "Why?" button. A view is a list of blocks:
@@ -362,13 +362,27 @@ def cleaning(S):
 HOW_NEW = {"1st sem approval rate": "Semester 1 subjects passed ÷ subjects taken",
            "2nd sem approval rate": "Semester 2 subjects passed ÷ subjects taken",
            "Grade change 1st to 2nd sem": "Semester 2 grade − semester 1 grade",
-           "Total units approved": "Subjects passed in both semesters together"}
+           "Total units approved": "Subjects passed in both semesters together",
+           "Total approval rate": "Subjects passed ÷ subjects taken, both semesters together",
+           "Units failed": "Subjects taken − subjects passed, both semesters together",
+           "Mean grade": "Average of the two semester grades",
+           "Grade points": "Grade × subjects passed, added over the two semesters",
+           "Fees paid x approval rate": "Total approval rate if the fees are paid, else 0",
+           "Fees unpaid x approval rate": "Total approval rate if the fees are not paid, else 0",
+           "Scholarship x approval rate": "Total approval rate if the student has a scholarship, else 0",
+           "Debtor x approval rate": "Total approval rate if the student is in debt, else 0",
+           "Passed all 2nd sem units": "1 if the student took subjects in semester 2 and passed them all",
+           "Passed no 2nd sem units": "1 if the student passed nothing in semester 2",
+           "Passed no units": "1 if the student passed nothing in both semesters",
+           "No units enrolled": "1 if the student took no subjects in both semesters",
+           "Fees paid and no debt": "1 if the fees are paid and the student has no debt"}
 
 
 def preparing(S):
     D = S["D"]
     prep, X, clean = D["prep"], D["X"]["train"], D["clean"]["train"]
-    new = [f for f in P.NEW_FEATURES if f in prep.numbers]
+    new = [f for f in P.NEW_FEATURES + P.FLAGS if f in prep.numbers + prep.yes_no]
+    onehot, kept = D["versions"]["onehot"]["train"], prep.kept
     label = P.ENCODING == "label"
     codes = dict(zip(P.NOMINAL, prep.encoder.categories_))
     i = clean.index[0]                               # one student from the train part, as the example
@@ -377,37 +391,42 @@ def preparing(S):
 
     def done(c):
         if c in new:
-            return "New", "Added, then scaled"
+            return "New", "Added, kept as 0 and 1" if c in P.FLAGS else "Added, then scaled"
         if c in P.BINARY:
             return "Yes or no", "Kept as 0 and 1"
         if c in prep.numbers:
             return "Number", "Scaled"
         return "Code", "Renumbered, then scaled" if label else "0 or 1 for one code"
 
-    rows = [row("New features", "Made from the semester results", f"{len(new)} added")] if new else []
-    if label:
-        rows.append(row("Codes renumbered", "Label encoding, for example one student's course",
-                        f"{course} → {list(codes['Course']).index(course)}"))
-    else:
-        rows.append(row("Codes split up", "One-hot encoding, a column for each code",
-                        f"{len(P.NOMINAL)} → {D['n_code_columns']}"))
+    rows = [row("New features", "Made from the semester results and the fees", f"{len(new)} added")] if new else []
+    renumbered = row("Codes renumbered", "Label encoding for the Decision Tree, for example one student's course", f"{course} → {list(codes['Course']).index(course)}")
+    split_up = row("Codes split up", "One-hot encoding for KNN and the MLP, a yes/no column for each code",
+                   f"{len(P.NOMINAL)} → {D['n_onehot_columns']}")
+    rows += [renumbered, split_up] if label else [split_up, renumbered]
     rows += [row("Numbers put on one scale", f"{type(prep.scaler).__name__}, for example the same student's age",
                  f"{val(age)} → {val(X.at[i, 'Age at enrollment'])}"),
              row("Final status as a number", ", ".join(D["labels"]), ", ".join(map(str, D["labels"].values())))]
     return {
         "title": f"{before} columns became {after} features" if before != after else f"{after} features are ready",
         "text": "Models only read numbers, and a column with big numbers can drown out the others. "
-                "So we put them on one scale.",
+                "So we put them on one scale, and we save the codes in two versions.",
         "views": [view([
             parts("Ready for the models", f"{after} features",
-                  [("Numbers", len(prep.numbers) - len(new)), ("Codes", D["n_code_columns"]),
+                  [("Numbers", len(P.CONTINUOUS)), ("Codes", D["n_code_columns"]),
                    ("Yes or no", len(P.BINARY)), ("New", len(new))]),
             {"type": "list", "rows": rows}])],
         "details": ([table("New features", ["Feature", "How it is calculated"], [(f, HOW_NEW[f]) for f in new])] if new else []) + [
             table("All features", ["Feature", "Type", "What we did"], [(c, *done(c)) for c in X.columns]),
             table("Code numbers", ["Column", "#Code in the file", "#New number"],
-                  [(c, int(k), j) for c, ks in codes.items() for j, k in enumerate(ks)]) if label else
-            table("Codes", ["Column", "#Codes", "#Rare codes joined"], [(c, len(k), D["rare"][c]) for c, k in codes.items()]),
+                  [(c, int(k), j) for c, ks in codes.items() for j, k in enumerate(ks)]),
+            table("One-hot version", ["Column", "#Codes", "#Own yes/no column", "#Rare codes sharing \"other\"",
+                                      "#Columns"],
+                  [(c, len(k), len(kept[c]), D["rare"][c], len(kept[c]) + 1) for c, k in codes.items()]
+                  + [("All 9 code columns", sum(map(len, codes.values())), sum(map(len, kept.values())),
+                      sum(D["rare"].values()), D["n_onehot_columns"]),
+                     ("Numbers and yes/no columns, the same as in the label version", "", "", "",
+                      onehot.shape[1] - D["n_onehot_columns"]),
+                     ("One-hot version in total", "", "", "", onehot.shape[1])]),
             table("Scaling", ["Feature", "#Average before", "#Spread before", "#Average after", "#Spread after"],
                   [(c, val(clean[c].mean()), val(clean[c].std(ddof=0)), val(X[c].mean()), val(X[c].std(ddof=0)))
                    for c in prep.numbers]),
@@ -431,9 +450,11 @@ def ready(S):
                   [(s.capitalize(), use[s], n(len(D["y"][s])), *(f"{sh.loc[c, s]:.1f}%" for c in ORDER)) for s in P.SPLITS]),
             table("Class weights", ["Final status", "#Number", "#Weight for Phase 2"],
                   [(c, i, D["class_weights"][c]) for c, i in D["labels"].items()]),
-            table("Files", ["File in outputs", "Holds", "#Rows"],
-                  [(f, "test.csv, prepared the same way" if s == P.KAGGLE else f"The {s} part", n(len(D["X"][s])))
-                   for s, f in P.FILES.items()]),
+            table("Files", ["File in outputs", "Holds", "Codes as", "#Rows", "#Features"],
+                  [(f, "test.csv, prepared the same way" if s == P.KAGGLE else f"The {s} part",
+                    "Numbers (label)" if v == "label" else "Yes/no columns (one-hot)",
+                    n(len(D["versions"][v][s])), D["versions"][v][s].shape[1])
+                   for v, files in P.VERSION_FILES.items() for s, f in files.items()]),
         ],
     }
 
@@ -445,4 +466,4 @@ SCREENS = {"Students": students, "Missing": missing, "Impossible": impossible, "
 
 def build(S):
     why = read_why()
-    return [{"nav": name, "why": why.get(name, []), **make(S)} for name, make in SCREENS.items()]
+    return [{"nav": name, "phase": 1, "why": why.get(name, []), **make(S)} for name, make in SCREENS.items()]

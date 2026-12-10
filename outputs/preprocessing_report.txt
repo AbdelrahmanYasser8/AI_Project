@@ -50,13 +50,18 @@ Curricular units 2nd sem (evaluations)      0       16     16         0      16 
 3. COLUMNS
 ==============================================================================
   Features in the file      36
-  New features              4
-  Number columns            23
-  Binary columns (0/1)      8
+  New features              17 (12 numbers, 5 yes/no flags)
+  Number columns            31
+  Binary columns (0/1)      13
   Code columns (label)      9 -> 9
-  Columns scaled (standard) 32
-  Ready for the models      40
-  Values with a code never seen in training: {'train': 0, 'validation': 6, 'test': 5, 'test.csv': 12}
+  Columns scaled (standard) 40
+  Ready for the models      53
+
+  Two versions are saved. Numbers and yes/no columns are the same in both.
+  Label version   (*_ready.csv)   53 features: each code column is one number. For the Decision Tree and the Genetic Algorithm.
+  One-hot version (*_onehot.csv)  143 columns: each code gets its own yes/no column (9 -> 99). For KNN and the MLP.
+  Train codes seen fewer than 10 times, sharing one 'other' column: {'Marital status': 2, 'Application mode': 4, 'Course': 1, 'Previous qualification': 7, 'Nacionality': 14, "Mother's qualification": 19, "Father's qualification": 19, "Mother's occupation": 16, "Father's occupation": 27}
+  Values with a code never seen in training (label: -1, one-hot: 'other'): {'train': 0, 'validation': 6, 'test': 5, 'test.csv': 12}
 
 ==============================================================================
 4. TARGET
@@ -74,6 +79,12 @@ Curricular units 2nd sem (evaluations)      0       16     16         0      16 
   PASS  no grade above 0 with 0 units approved
   PASS  real 0 grades unchanged
   PASS  same columns in every split, without id and Target
-  PASS  no row lost (test.csv still has 885)
+  PASS  no row lost or moved (test.csv still has 885)
+  PASS  approval rates between 0 and 1, flags 0 or 1
+  PASS  new features agree with each other
+  PASS  numbers and yes/no columns are the same in the label and the one-hot version
+  PASS  one-hot: every student has exactly one 1 for each code column
+  PASS  one-hot: codes seen fewer than 10 times in the train part share the 'other' column
   PASS  rules learned from the training split only
   PASS  a student gets the same result alone or in a group
+  PASS  the 8 saved files hold the same columns, rows and values (Target last)

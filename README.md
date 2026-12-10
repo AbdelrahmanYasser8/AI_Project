@@ -25,12 +25,18 @@ After step 2 above, from the project folder:
 
 If your code needs a new library, add it to `requirements.txt`. Everyone else then runs **Create Desktop Icon.bat** again to get it.
 
+## Open the notebook in Google Colab
+
+1. Go to [colab.research.google.com](https://colab.research.google.com), choose **Upload**, and pick `Academic_Success_Prediction.ipynb`.
+2. Open the **Files** panel on the left and upload `train.csv` and `test.csv` from `original files/Data`.
+3. Choose **Runtime > Run all**.
+
 ## What is where
 
 | Path | What it is |
 |---|---|
+| `Academic_Success_Prediction.ipynb` | The Google Colab notebook: the same steps as `phase1.py`, with charts |
 | `phase1.py` | All the data checks and the preparation |
-| `Academic_Success_Prediction.ipynb` | Phase 1 as a Google Colab notebook (same results as `phase1.py`) |
 | `outputs/` | The prepared files for Phase 2, and the text reports |
 | `original files/` | The data and the project description we were given |
 | `report/` | The Phase 1 documentation |

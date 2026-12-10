@@ -10,7 +10,9 @@ Each entry has a status:
 
 Add a line whenever a new choice is made, so the report and the discussion can quote it.
 
-Code references point to `phase1.py`.
+Code references point to `phase1.py`. Entries starting with M (M1 and up) are Phase 2 choices; they are added with Phase 2.
+
+**Changed on 2026-12-09:** O3 (encoding), O5 (new features) and P4, after measuring the models' accuracy for Phase 2.
 
 ---
 
@@ -114,8 +116,13 @@ Every (Inflation rate, GDP) pair in the data maps to exactly one Unemployment ra
 ### P3. Fit every transformer on the training split only (Decided, 2026-12-06; required by the project)
 This applies to fill values, encoders and scalers, so that no information from the validation or test data leaks into training. `verify()` stops the script if this is broken.
 
-### P4. Encoders must ignore unknown codes (Decided, 2026-12-06)
-This follows from D7. With label encoding, a code never seen in the training split becomes -1, meaning "unknown" (with one-hot it would get 0 in all of that column's columns). This happens for 12 values in test.csv, 6 in validation and 5 in test.
+### P4. Encoders must cope with unknown and rare codes (Decided, 2026-12-06; one-hot part added 2026-12-09)
+This follows from D7. A code never seen in the train group must not stop the code. This happens for 12 values in test.csv, 6 in the validation group and 5 in the test group.
+
+- **Label version** (Decision Tree and Genetic Algorithm): an unknown code becomes -1, meaning "unknown".
+- **One-hot version** (KNN and MLP, see O3): each code column gets one extra 0/1 column called "other". It is 1 for a code never seen in the train group, and also for a **rare** code, one that fewer than 10 train students have (`RARE = 10`).
+
+**Why rare codes share one column.** A column that is 1 for only two or three students teaches a model nothing. Of the 199 different codes in the train group, 109 are rare. The research tried limits of 1, 5, 20, 40 and 80 students and found no real difference, so 10 was kept as a simple middle value.
 
 ### P5. A missing semester grade is 0 when no unit was passed (Decided: Claude's default, team can change, 2026-12-06)
 Added while building; it was not in the plan. By D5, a student with 0 approved units always has grade 0. The median would give these students a passing grade of about 12, which contradicts the rest of the row. So the gap gets 0 when approved = 0, and the median otherwise. Filled this way: 94 values. To undo it, remove the `none_passed` lines in `Preprocessor._fill` and the matching check in `verify()`.
@@ -126,30 +133,32 @@ Added while building; it was not in the plan. By D5, a student with 0 approved u
 
 O1, O2, O4 and O5: **Decided (Claude's default, team can change), 2026-12-06.** O3: **Decided by the user, 2026-12-06.**
 
-The accuracy figures below come from a quick comparison: 5-fold cross-validation, run twice, on the training split only, with untuned models (KNN with 25 neighbours, a tree of depth 5, an MLP with 32 neurons) and label encoding. It was run again after the grades were repaired (D2): no figure moved by more than 0.2 points, and no choice changed. They vary by about 2 points between folds, so small differences mean nothing. They only helped pick defaults and are not results for the report.
+The accuracy figures dated 2026-12-06 come from a quick comparison: 5-fold cross-validation, run twice, on the training split only, with untuned models (KNN with 25 neighbours, a tree of depth 5, an MLP with 32 neurons) and label encoding. It was run again after the grades were repaired (D2): no figure moved by more than 0.2 points, and no choice changed. They vary by about 2 points between folds, so small differences mean nothing. They only helped pick defaults and are not results for the report. Figures dated 2026-12-09 come from the careful measurement described in M8.
 
 | # | Question | Default | Why |
 |---|---|---|---|
-| O1 | Class imbalance (Graduate 49.9 / Dropout 32.1 / Enrolled 17.9) | Report it, change no rows. Class weights are computed for Phase 2: Dropout 1.037, Enrolled 1.86, Graduate 0.667 | The score is plain accuracy, and resampling tends to trade accuracy for the small class. In scikit-learn only the Decision Tree takes class weights directly through `class_weight`; KNN does not |
+| O1 | Class imbalance (Graduate 49.9 / Dropout 32.1 / Enrolled 17.9) | Report it, change no rows, use no class weights | The score is plain accuracy, and resampling tends to trade accuracy for the small class. This was measured on 2026-12-09: more weight for Enrolled, or copies of Enrolled students, finds more of them but lowers accuracy (see M11) |
 | O2 | Real outliers (D6) | `OUTLIERS = "keep"` | They are real students, and capping would change about 2,100 values for no gain (KNN 71.0 → 71.0, tree 75.6 → 75.7, MLP 74.4 → 74.4). `"cap"` is ready to use: it never touches a 0 grade, and it skips columns that are almost always 0, because capping would erase them |
-| O3 | Encoding of the code columns | `ENCODING = "label"` | Keeps 40 features instead of 112. Full reasoning below |
-| O4 | Scaling | `SCALING = "standard"` (number and code columns; 0/1 columns stay 0/1) | KNN and MLP need columns on a similar scale. No clear winner: MinMax is better for KNN (71.0 → 72.7) and worse for MLP (74.4 → 72.5), and the tree doesn't care. Standard was kept because a few extreme values squeeze the rest less. Worth trying both again when tuning in Phase 2 |
-| O5 | New features | `ADD_FEATURES = True`: approval rate per semester, grade change from 1st to 2nd semester, total units approved | Semester results matter most (D9). Adding them: KNN 68.5 → 71.0, tree 74.3 → 75.6, MLP 72.3 → 74.4. A student with 0 units enrolled gets approval rate 0 |
+| O3 | Encoding of the code columns | **Two versions since 2026-12-09:** label encoding for the Decision Tree and the Genetic Algorithm, one-hot encoding for KNN and MLP. (First decision, 2026-12-06: label encoding for everything) | One-hot raised the MLP from 76.0% to 77.3%. The tree does not change with it, and the project asks for label encoding. Full reasoning below |
+| O4 | Scaling | `SCALING = "standard"` (number and code columns; 0/1 columns stay 0/1) | KNN and MLP need columns on a similar scale. No clear winner: MinMax is better for KNN (71.0 → 72.7) and worse for MLP (74.4 → 72.5), and the tree doesn't care. Standard was kept because a few extreme values squeeze the rest less. Checked again on 2026-12-09: MinMax, a robust scaler and ranks gave KNN no gain, and no scaling at all lost 2 to 4 points |
+| O5 | New features | **17 new features since 2026-12-09** (first decision, 2026-12-06: 4). They are listed below | Semester results matter most (D9). The first 4 helped all three models in the quick comparison: KNN 68.5 → 71.0, tree 74.3 → 75.6, MLP 72.3 → 74.4. The 13 added later raised KNN from 73.0% to 76.6% in the careful measurement (M8). Full reasoning below |
 
-### O3 in detail: why label encoding and not one-hot (Decided by the user, 2026-12-06)
+### O3 in detail: label encoding for the tree, one-hot encoding for KNN and MLP (first decided by the user, 2026-12-06; changed 2026-12-09)
 
-**What it does:** each code column stays one column, and its codes are renumbered 0, 1, 2 and so on. One-hot would make a separate 0/1 column for every code.
+**The two ways to encode a code column** (a column such as Course, where the number is a name):
+- **Label encoding:** the column stays one column, and its codes are renumbered 0, 1, 2 and so on.
+- **One-hot encoding:** every code gets its own 0/1 column. For example, a column "Course = 12" is 1 for the students of that course and 0 for everyone else.
 
-**Why we chose it:**
-1. **Far fewer columns.** 40 features instead of 112. One-hot would turn the 9 code columns into 81, even after grouping rare codes.
-2. **An easier search for the Genetic Algorithm.** It has to choose among 40 features instead of 112, and it keeps or drops a whole column such as Course, not single courses.
+**The first decision (2026-12-06): label encoding for all three models.** The reasons then:
+1. **Far fewer columns.** At that time it meant 40 columns, where one-hot would have given 112.
+2. **An easier search for the Genetic Algorithm.** It keeps or drops a whole column such as Course, not single courses.
 3. **It suits the Decision Tree,** the model the Genetic Algorithm is scored on. A tree splits a column at cut points, and can split it several times to separate codes, so the false order matters less.
 4. **The project description asks for it:** "Label encoding (the Target and the categorical code columns)".
 5. **Easier to explain.** Every original column is still one column in the results.
 
-**The downside we accepted:** the codes are names, not quantities, so the numbers give them an order that isn't real. KNN (distances) and MLP (weights) can be misled by it.
+**The downside we knew about:** the codes are names, not quantities, so the numbers give them an order that isn't real. KNN (distances) and MLP (weights) can be misled by it.
 
-**What the quick comparison showed:**
+The quick comparison of 2026-12-06 already pointed that way. But its gaps were smaller than the variation between folds (about 2 points), so we could not trust them:
 
 | Model | Label | One-hot |
 |---|---|---|
@@ -157,11 +166,66 @@ The accuracy figures below come from a quick comparison: 5-fold cross-validation
 | KNN | 71.0% | 72.0% |
 | MLP | 74.4% | 75.6% |
 
-The gaps are smaller than the variation between folds (about 2 points), so accuracy doesn't favour either one.
+**What changed on 2026-12-09.** The preparation now makes two versions of the same students (`prepare_groups`):
 
-The short answer for the discussion is under "Preparing" below.
+| Version | Code columns | Columns | Used by |
+|---|---|---|---|
+| Label | One number each, then scaled | 53 | The Genetic Algorithm and the Decision Tree |
+| One-hot | One 0/1 column per code | 143 | KNN and MLP |
+
+**Why it changed.** We measured it carefully, with 30 checks (see M8):
+- One-hot raised the **MLP** from 76.0% to 77.3%. That is bigger than luck. With label encoding the MLP is told that course 12 is "bigger" than course 3, which is false.
+- For the **Decision Tree**, one-hot changed nothing. A tree already separates codes by splitting. So reasons 2 to 5 above still hold for the tree and the Genetic Algorithm, and they keep label encoding.
+- **KNN** uses the one-hot version too. Two students in different courses are then simply "different". With label encoding they would look close or far apart only because of their course numbers.
+
+**How the 143 columns are made up:** 31 scaled numbers (19 original and 12 new), 13 yes/no columns (8 original and 5 new flags), and 99 one-hot columns. The 99 are 90 codes that at least 10 train students have, plus one "other" column for each of the 9 code columns (see P4).
+
+**The downside we accept now:** there are two versions of the data to explain, and KNN and MLP work with 143 columns.
+
+The short answers for the discussion are under "Preparing" below.
 
 Target is label-encoded: Dropout 0, Enrolled 1, Graduate 2. The Kaggle submission needs the words, so the numbers must be turned back.
+
+### O5 in detail: the 17 new features (first 4 decided 2026-12-06; 13 added 2026-12-09)
+
+All of them are calculated from columns the student already has (`add_features`). Nothing comes from outside the data.
+
+| New feature | What it is | Kind |
+|---|---|---|
+| 1st sem approval rate | Units passed ÷ units enrolled, 1st semester | Number (one of the first 4) |
+| 2nd sem approval rate | The same for the 2nd semester | Number (one of the first 4) |
+| Grade change 1st to 2nd sem | 2nd semester grade minus 1st semester grade | Number (one of the first 4) |
+| Total units approved | Units passed in both semesters | Number (one of the first 4) |
+| Total approval rate | Units passed ÷ units enrolled, both semesters together | Number |
+| Units failed | Units enrolled minus units passed, both semesters | Number |
+| Mean grade | The average of the two semester grades | Number |
+| Grade points | Grade × units passed, added over both semesters | Number |
+| Fees paid x approval rate | The total approval rate if fees are up to date, otherwise 0 | Number |
+| Fees unpaid x approval rate | The total approval rate if fees are not up to date, otherwise 0 | Number |
+| Scholarship x approval rate | The total approval rate if the student has a scholarship, otherwise 0 | Number |
+| Debtor x approval rate | The total approval rate if the student owes money, otherwise 0 | Number |
+| Passed all 2nd sem units | 1 if every 2nd-semester unit was passed (and at least one was taken) | 0/1 flag |
+| Passed no 2nd sem units | 1 if no 2nd-semester unit was passed | 0/1 flag |
+| Passed no units | 1 if no unit was passed in either semester | 0/1 flag |
+| No units enrolled | 1 if the student enrolled in no units at all | 0/1 flag |
+| Fees paid and no debt | 1 if fees are up to date and the student owes nothing | 0/1 flag |
+
+The 12 numbers are scaled like the other numbers. The 5 flags stay 0 or 1. A student with 0 units enrolled gets approval rate 0.
+
+**Why more features.** KNN only measures distances between students. It cannot work out "passed 5 of 6" by itself, so we hand it the ratio. The same goes for "paid the fees and passes most units": the "x approval rate" features put two columns together, so the model does not have to.
+
+**What was measured (M8, on 3,008 students):**
+
+| Features given to KNN | Accuracy |
+|---|---|
+| No new features | 70.0% |
+| The first 4 | 73.0% |
+| Plus the ratios, grades and flags | 75.8% |
+| Plus the four "x approval rate" features | 76.6% |
+
+For the Decision Tree the new features changed nothing in accuracy. But the Genetic Algorithm now picks several of them (see M2).
+
+The research also tested one more feature, passes per evaluation. The pipeline does not use it.
 
 ### Still open
 
@@ -180,7 +244,7 @@ The app reads this section: each heading is a screen, and its "Why?" button show
 ### Students
 
 - **What is the difference between the two files?** "train.csv has each student's final status, so the models can learn from it. test.csv doesn't. We predict it, and Kaggle scores the result."
-- **Is it a problem that the groups are uneven?** "It can be. The largest group is 2.8 times the smallest, so a model can ignore the small one and still look good. We checked it, kept every student, and have class weights ready for Phase 2." (O1)
+- **Is it a problem that the groups are uneven?** "It can be. The largest group is 2.8 times the smallest, so a model can ignore the small one and still look good. We kept every student. In Phase 2 we tried giving the small group more weight, but it lowered the accuracy, so we did not use it." (O1, M11)
 - **Why are some numbers called codes?** "A course number is a name, not an amount. Course 9238 isn't bigger than course 33, so codes need different treatment from real numbers." (O3)
 
 ### Missing
@@ -200,7 +264,7 @@ The app reads this section: each heading is a screen, and its "Why?" button show
 - **Why did you keep the unusual students?** "They are possible, such as older students, so they aren't errors. We tried pulling them in to the normal limits and accuracy didn't improve." (D6, O2)
 - **Why is a grade of 0 not an error?** "A student gets 0 exactly when they passed no subjects that semester. That is true in every row." (D5)
 - **How did you look for repeated students?** "We compared every column except id. The id is different for everyone, so it would hide a repeat." (D8)
-- **What about codes that only appear in test.csv?** "They are real but rare. Our encoder marks any code it hasn't seen as unknown instead of failing." (D7, P4)
+- **What about codes that only appear in test.csv?** "They are real but rare. The code does not fail on them. In the label version an unseen code becomes -1, which means unknown. In the one-hot version it goes into a column called other." (D7, P4)
 
 ### What matters
 
@@ -218,27 +282,35 @@ The app reads this section: each heading is a screen, and its "Why?" button show
 
 ### Preparing
 
-- **What new features did you add, and why?** "Approval rate for each semester, the grade change between semesters, and total units approved. Our analysis showed semester results matter most. In a quick test they helped all three models." (O5)
-- **Why label encoding?** "It keeps 40 features instead of 112, which makes the Genetic Algorithm's search much smaller, and the Decision Tree handles it well. It gives the codes an order that isn't real. We compared it with one-hot, and the accuracy difference was within the normal variation." (O3)
-- **Why did you scale, and why StandardScaler?** "KNN uses distances and MLP uses weights, so a column with big numbers would dominate. StandardScaler gives each column mean 0 and standard deviation 1. MinMax was better for KNN and worse for MLP, so we will compare them again when tuning." (O4)
+- **What new features did you add, and why?** "17 features calculated from the semester results and the money columns. Examples are the share of units passed, the units failed, the mean grade, and the approval rate combined with fees paid. Our analysis showed these matter most, and a model like KNN cannot work out a ratio by itself." (O5)
+- **Did the new features really help?** "Yes, mostly KNN. In our careful measurement it went from 70.0% with no new features to 73.0% with the first 4, and to 76.6% with all of them. The Decision Tree did not change." (O5, M8)
+- **What is the difference between label and one-hot encoding?** "Label encoding keeps a code column as one column and renumbers its codes 0, 1, 2. One-hot encoding gives every code its own column with 0 or 1." (O3)
+- **Why do you have two versions of the data?** "Different models need different things. The Decision Tree and the Genetic Algorithm use the label version, with 53 features, as the project asks. KNN and MLP use the one-hot version, with 143 columns, because label encoding gives the codes a false order that misleads them." (O3)
+- **Why not one-hot for everything?** "For the tree it changed nothing, because a tree already separates codes by splitting. Label encoding also keeps the Genetic Algorithm's search small: 53 features, and it keeps or drops a whole column such as Course." (O3)
+- **You first chose label encoding only. Why did you change?** "Our first quick test could not show a clear difference. Later we measured more carefully, with 30 checks, and one-hot raised the MLP from 76.0% to 77.3%. So on 2026-12-09 we added the one-hot version for KNN and MLP." (O3, M8)
+- **What is the other column?** "Codes that fewer than 10 train students have, and codes never seen in the train group, share one column called other. A column that is 1 for two or three students teaches a model nothing." (P4)
+- **Why did you scale, and why StandardScaler?** "KNN uses distances and MLP uses weights, so a column with big numbers would dominate. StandardScaler gives each column mean 0 and standard deviation 1. We tried other scalers and they were not better. With no scaling, KNN lost 2 to 4 points." (O4)
 
 ### Ready
 
 - **Why split before cleaning?** "So nothing is learned from the validation or test students. Otherwise the accuracy could look better than it really is. That is called data leakage." (D10, P3)
 - **Why three parts?** "The models learn from the train part. We compare settings on the validation part. The test part is only for the final score." (D10)
 - **What does stratified mean?** "Each part keeps the same share of Graduate, Dropout and Enrolled." (D10)
-- **What did you do about the uneven groups?** "We kept the rows as they are, because the score is accuracy and resampling can lower it. The split is stratified, and class weights are ready if we want to try them in Phase 2." (O1)
+- **What did you do about the uneven groups?** "We kept the rows as they are, because the score is accuracy. The split is stratified. In Phase 2 we measured class weights and copying Enrolled students: they find more Enrolled students but lower the accuracy." (O1, M11)
+- **What does the preparation hand to Phase 2?** "Two versions of each group. The label version has 53 features and is for the Decision Tree and the Genetic Algorithm. The one-hot version has 143 columns and is for KNN and MLP. The students and the split are the same in both." (O3)
 
 ---
 
 ## Files made by `phase1.py` (in `outputs/`)
-- `train_ready.csv`, `validation_ready.csv`, `test_ready.csv`: the three parts, encoded and scaled, with Target as a number in the last column.
+- `train_ready.csv`, `validation_ready.csv`, `test_ready.csv`: the three parts in the **label version** (53 features), encoded and scaled, with Target as a number in the last column. For the Genetic Algorithm and the Decision Tree.
 - `kaggle_ready.csv`: test.csv prepared the same way. It has no id, but the rows are in the same order as test.csv.
+- `train_onehot.csv`, `validation_onehot.csv`, `test_onehot.csv`, `kaggle_onehot.csv` (new, 2026-12-09): the same students in the same order, in the **one-hot version** (143 columns). For KNN and MLP.
 - `eda_report.txt`, `preprocessing_report.txt`: the printed reports.
 
 ---
 
 ## Setup choices
+- The professor prefers to see the project in **Google Colab** alongside the app (2026-12-08). `Academic_Success_Prediction.ipynb` contains its own code and does not import `phase1.py`. It follows the same choices and gives exactly the same ready files. If a choice changes in one, change it in the other too.
 - Phase 1 is written as a **.py script**, at the user's choice (2026-12-06).
 - Python 3.14 (already installed), run with `py`. The `python` command on this PC only opens the Microsoft Store.
 - Packages: pandas, numpy, scikit-learn, scipy, matplotlib, seaborn.
