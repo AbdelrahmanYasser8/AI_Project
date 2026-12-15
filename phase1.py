@@ -10,9 +10,8 @@ Part 1 only inspects the data. Part 2 (preprocess) splits train.csv into 70% tra
 15% validation and 15% test, learns every cleaning rule from the 70% part only, and
 applies the same rules to the other parts and to test.csv. It saves two versions of the
 prepared data: the label version (*_ready.csv) for the Decision Tree and the Genetic
-Algorithm, and the one-hot version (*_onehot.csv) for KNN and the MLP. Both return plain numbers
-and tables, so the same results feed this console report and the Student Analysis app
-(app/). The choices behind every step are listed in app/DECISIONS.md.
+Algorithm, and the one-hot version (*_onehot.csv) for KNN and the MLP. The
+choices behind every step are listed in DECISIONS.md.
 """
 
 import argparse
@@ -25,7 +24,7 @@ import pandas as pd
 from sklearn.feature_selection import f_classif
 from sklearn.impute import SimpleImputer
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder, MinMaxScaler, OrdinalEncoder, StandardScaler
+from sklearn.preprocessing import LabelEncoder, MinMaxScaler, OneHotEncoder, OrdinalEncoder, StandardScaler
 from sklearn.utils.class_weight import compute_class_weight
 
 HERE = Path(__file__).resolve().parent
@@ -33,14 +32,14 @@ DEFAULT_DATA = HERE / "original files" / "Data"
 OUT = HERE / "outputs"
 
 # ---------------------------------------------------------------------------
-# Preprocessing choices. Change a value here and run again. Reasons: app/DECISIONS.md.
+# Preprocessing choices. Change a value here and run again. Reasons: DECISIONS.md.
 # ---------------------------------------------------------------------------
 RANDOM_STATE = 42           # same split every run; Phase 2 reuses it            (D10)
 OUTLIERS = "keep"           # "keep" or "cap" (at the IQR limits)                (O2)
-ENCODING = "label"          # version the report and the app describe: "label" or "onehot". Both are saved (O3)
-RARE_CODE_COUNT = 10        # one-hot: codes seen fewer times in the train part share one "other" (O3)
+ENCODING = "label"          # version the report describes: "label" or "onehot". Both are saved (O3)
+RARE_CODE_COUNT = 10        # one-hot: codes seen fewer times in the train part share one column (O3)
 SCALING = "standard"        # "standard" or "minmax"                             (O4)
-ADD_FEATURES = True         # 17 features made from the semester results and the fees (O5)
+ADD_FEATURES = True         # 8 features made from the semester results and the money columns (O5)
 
 TARGET = "Target"
 CLASSES = ["Graduate", "Dropout", "Enrolled"]
@@ -84,7 +83,7 @@ def group_of(col):
 
 
 # ---------------------------------------------------------------------------
-# Valid ranges used to find garbage (impossible) values. Reasons: app/DECISIONS.md D1.
+# Valid ranges used to find garbage (impossible) values. Reasons: DECISIONS.md D1.
 # Values inside these ranges but far from the rest are outliers, not garbage.
 # ---------------------------------------------------------------------------
 VALID_RANGES = {
@@ -96,16 +95,6 @@ VALID_RANGES = {
     **{c: (0, 20) for c in SEM_GRADE_COLS},
     **{c: (0, 99) for c in COUNT_COLS},
     **{c: (0, 1) for c in BINARY},
-}
-
-# Some impossible grades are a real grade with the decimal point moved (1441 instead of 144.1).
-# A grade above its valid maximum is divided by 10 when the result lies between the pass mark and
-# the top of the scale: 9.5-20, or 95-200 for the entrance grades. The limits are fixed, so nothing
-# is learned from any row. Reasons: app/DECISIONS.md D2.
-REPAIR_LIMITS = {
-    "Previous qualification (grade)": (95, 200),
-    "Admission grade": (95, 200),
-    **{c: (9.5, 20) for c in SEM_GRADE_COLS},
 }
 
 
@@ -132,21 +121,10 @@ def garbage_mask(df):
     return mask
 
 
-def repair_mask(df):
-    """True where a garbage grade is a plausible grade times 10."""
-    mask = pd.DataFrame(False, index=df.index, columns=list(VALID_RANGES))
-    for col, (lo, hi) in REPAIR_LIMITS.items():
-        mask[col] = (df[col] > VALID_RANGES[col][1]) & (df[col] / 10).between(lo, hi)
-    return mask
-
-
 def valid_only(df):
-    """Copy of df with the x10 grades repaired and all other garbage set to NaN."""
+    """Copy of df with every garbage value set to NaN."""
     out = df.copy()
-    fix = repair_mask(df)
-    for col in REPAIR_LIMITS:
-        out[col] = out[col].where(~fix[col], out[col] / 10)
-    mask = garbage_mask(out)
+    mask = garbage_mask(df)
     for col in VALID_RANGES:
         out.loc[mask[col], col] = np.nan
     return out
@@ -173,8 +151,6 @@ def check_overview(train, test, fixed):
 
 
 def fill_plan(col):
-    if col == "Unemployment rate":
-        return "Exact, from period"
     if col in SEM_GRADE_COLS:
         return "0 or median"
     if col in NOMINAL or col in BINARY:
@@ -224,7 +200,6 @@ def check_duplicates(train, test):
 
 def check_garbage(train, test):
     rows = []
-    fix_a, fix_b = repair_mask(train), repair_mask(test)
     for col, (lo, hi) in VALID_RANGES.items():
         a, b = train[col], test[col]
         bad_a = a[(a < lo) | (a > hi)]
@@ -235,7 +210,6 @@ def check_garbage(train, test):
                 "column": col, "lo": lo, "hi": hi,
                 "train_below": int((bad_a < lo).sum()), "train_above": int((bad_a > hi).sum()),
                 "train_total": len(bad_a), "test_total": len(bad_b),
-                "train_x10": int(fix_a[col].sum()), "test_x10": int(fix_b[col].sum()),
                 "worst": [float(v) for v in worst],
             })
     table = pd.DataFrame(rows).sort_values("train_total", ascending=False).reset_index(drop=True)
@@ -247,7 +221,6 @@ def check_garbage(train, test):
         "test_rows": int(bad_test.sum()), "test_pct": round(bad_test.mean() * 100, 1),
         "n_columns": len(table),
         "total": int(table.train_total.sum() + table.test_total.sum()),
-        "repaired": int(table.train_x10.sum() + table.test_x10.sum()),
     }
 
 
@@ -405,16 +378,11 @@ def analyze(train, test, fixed):
 # ---------------------------------------------------------------------------
 SPLITS = ["train", "validation", "test"]        # the 70/15/15 parts of train.csv
 KAGGLE = "test.csv"                             # the unlabelled competition file
-# New features. The numbers are scaled like every other number; the flags are 0/1 and stay 0/1.
-# Names, formulas and order are the same as in Phase 2/pipeline.py.
+# New features, scaled like every other number. Names, formulas and order are the same as in Phase 2/pipeline.py.
 NEW_FEATURES = ["1st sem approval rate", "2nd sem approval rate", "Grade change 1st to 2nd sem",
-                "Total units approved", "Total approval rate", "Units failed", "Mean grade", "Grade points",
-                "Fees paid x approval rate", "Fees unpaid x approval rate", "Scholarship x approval rate",
-                "Debtor x approval rate"]
-FLAGS = ["Passed all 2nd sem units", "Passed no 2nd sem units", "Passed no units", "No units enrolled",
-         "Fees paid and no debt"]
+                "Total units approved", "Fees paid x approval rate", "Fees unpaid x approval rate",
+                "Scholarship x approval rate", "Debtor x approval rate"]
 VERSIONS = ["label", "onehot"]
-PERIOD = ["Inflation rate", "GDP"]
 
 
 def split_data(train):
@@ -426,42 +394,29 @@ def split_data(train):
     return {"train": part, "validation": val, "test": test}
 
 
-def share(part, whole):
-    """part / whole, between 0 and 1. A whole of 0 means nothing was passed: 0, not a division by
-    zero. The upper limit is for rows whose enrolled count was filled with a median below their
-    approved count."""
-    return (part / whole.where(whole > 0)).fillna(0).clip(0, 1)
+def approval_rate(passed, taken):
+    """passed / taken, between 0 and 1. A student who took no subjects gets 0, not a division by zero.
+    The upper limit is for rows whose enrolled count was filled with a median below their approved count."""
+    return (passed / taken.where(taken > 0)).fillna(0).clip(0, 1)
 
 
 def add_features(df):
-    out = df.copy()
-    approved, enrolled = {}, {}
-    for s in ("1st", "2nd"):
-        p = f"Curricular units {s} sem"
-        enrolled[s], approved[s] = df[f"{p} (enrolled)"], df[f"{p} (approved)"]
-        out[f"{s} sem approval rate"] = share(approved[s], enrolled[s])
-    all_approved, all_enrolled = approved["1st"] + approved["2nd"], enrolled["1st"] + enrolled["2nd"]
-    grade_1, grade_2 = df[SEM_GRADE_COLS[0]], df[SEM_GRADE_COLS[1]]
-    out["Grade change 1st to 2nd sem"] = grade_2 - grade_1
-    out["Total units approved"] = all_approved
-    out["Total approval rate"] = share(all_approved, all_enrolled)
-    out["Units failed"] = (all_enrolled - all_approved).clip(lower=0)
-    out["Mean grade"] = (grade_1 + grade_2) / 2
-    out["Grade points"] = grade_1 * approved["1st"] + grade_2 * approved["2nd"]
+    df = df.copy()
+    taken_1, taken_2 = df["Curricular units 1st sem (enrolled)"], df["Curricular units 2nd sem (enrolled)"]
+    passed_1, passed_2 = df["Curricular units 1st sem (approved)"], df["Curricular units 2nd sem (approved)"]
+    total_rate = approval_rate(passed_1 + passed_2, taken_1 + taken_2)
+
+    df["1st sem approval rate"] = approval_rate(passed_1, taken_1)
+    df["2nd sem approval rate"] = approval_rate(passed_2, taken_2)
+    df["Grade change 1st to 2nd sem"] = df[SEM_GRADE_COLS[1]] - df[SEM_GRADE_COLS[0]]
+    df["Total units approved"] = passed_1 + passed_2
 
     # A yes/no column times the approval rate: the rate counts only for the students with a yes.
-    fees, debtor, scholarship = df["Tuition fees up to date"], df["Debtor"], df["Scholarship holder"]
-    out["Fees paid x approval rate"] = fees * out["Total approval rate"]
-    out["Fees unpaid x approval rate"] = (1 - fees) * out["Total approval rate"]
-    out["Scholarship x approval rate"] = scholarship * out["Total approval rate"]
-    out["Debtor x approval rate"] = debtor * out["Total approval rate"]
-
-    out["Passed all 2nd sem units"] = ((approved["2nd"] >= enrolled["2nd"]) & (enrolled["2nd"] > 0)).astype(int)
-    out["Passed no 2nd sem units"] = (approved["2nd"] == 0).astype(int)
-    out["Passed no units"] = (all_approved == 0).astype(int)
-    out["No units enrolled"] = (all_enrolled == 0).astype(int)
-    out["Fees paid and no debt"] = ((fees == 1) & (debtor == 0)).astype(int)
-    return out
+    df["Fees paid x approval rate"] = df["Tuition fees up to date"] * total_rate
+    df["Fees unpaid x approval rate"] = (1 - df["Tuition fees up to date"]) * total_rate
+    df["Scholarship x approval rate"] = df["Scholarship holder"] * total_rate
+    df["Debtor x approval rate"] = df["Debtor"] * total_rate
+    return df
 
 
 class Preprocessor:
@@ -473,7 +428,7 @@ class Preprocessor:
     There are two versions of the encoded rows. Numbers and yes/no columns are the same in both:
       label    each code column becomes one number (0, 1, 2 ...), then is scaled
       onehot   each code gets its own yes/no column; codes seen fewer than RARE_CODE_COUNT times
-               in the train part, and codes never seen there, share one "other" column
+               in the train part, and codes never seen there, share one column
     """
 
     def fit(self, df):
@@ -481,11 +436,9 @@ class Preprocessor:
         x = valid_only(df[NOMINAL + BINARY + CONTINUOUS])
         self.medians = SimpleImputer(strategy="median").fit(x[CONTINUOUS])
         self.modes = SimpleImputer(strategy="most_frequent").fit(x[NOMINAL + BINARY])
-        known = x[MACRO].dropna().drop_duplicates(PERIOD)
-        self.unemployment = known.set_index(PERIOD)["Unemployment rate"]
 
         self.numbers = CONTINUOUS + (NEW_FEATURES if ADD_FEATURES else [])
-        self.yes_no = BINARY + (FLAGS if ADD_FEATURES else [])
+        self.yes_no = BINARY
         self.caps = {}
         filled = self._fill(x)[0]
         if OUTLIERS == "cap":
@@ -501,8 +454,11 @@ class Preprocessor:
 
         codes = ready[NOMINAL].astype(int)
         self.encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1).fit(codes)
-        counts = {c: codes[c].value_counts() for c in NOMINAL}
-        self.kept = {c: sorted(counts[c][counts[c] >= RARE_CODE_COUNT].index) for c in NOMINAL}
+        self.onehot = OneHotEncoder(min_frequency=RARE_CODE_COUNT, handle_unknown="infrequent_if_exist",
+                                    sparse_output=False).set_output(transform="pandas").fit(codes)
+        self.rare = {c: [] if r is None else list(r) for c, r in zip(NOMINAL, self.onehot.infrequent_categories_)}
+        self.kept = {c: [k for k in known if k not in self.rare[c]]
+                     for c, known in zip(NOMINAL, self.encoder.categories_)}
         scaler = StandardScaler if SCALING == "standard" else MinMaxScaler
         self.scaler = scaler().fit(ready[self.numbers])
         self.code_scaler = scaler().fit(self._labels(ready))
@@ -512,11 +468,7 @@ class Preprocessor:
         """Fill every gap. Returns the filled table and how many gaps each method filled."""
         x = x.copy()
         gaps = x.isna()
-        # Exact fills first: these values follow from other columns, so nothing is guessed.
-        col = "Unemployment rate"
-        period = pd.Series(self.unemployment.reindex(pd.MultiIndex.from_frame(x[PERIOD])).values,
-                           index=x.index)
-        x[col] = x[col].fillna(period)
+        # First the grades that follow from another column, so nothing is guessed.
         for s, grade in zip(("1st", "2nd"), SEM_GRADE_COLS):
             none_passed = x[f"Curricular units {s} sem (approved)"] == 0
             x.loc[x[grade].isna() & none_passed, grade] = 0.0
@@ -524,8 +476,7 @@ class Preprocessor:
         x[CONTINUOUS] = self.medians.transform(x[CONTINUOUS])
         x[NOMINAL + BINARY] = self.modes.transform(x[NOMINAL + BINARY])
         exact = gaps & ~left
-        counts = {"period": int(exact[col].sum()),
-                  "zero_grade": int(exact[SEM_GRADE_COLS].sum().sum()),
+        counts = {"zero_grade": int(exact[SEM_GRADE_COLS].sum().sum()),
                   "median": int(left[CONTINUOUS].sum().sum()),
                   "mode": int(left[NOMINAL + BINARY].sum().sum())}
         return (add_features(x) if ADD_FEATURES else x), counts
@@ -542,9 +493,8 @@ class Preprocessor:
         raw = df[NOMINAL + BINARY + CONTINUOUS]
         x, filled = self._fill(valid_only(raw))
         x, capped = self._cap(x)
-        garbage, repaired = int(garbage_mask(raw).sum().sum()), int(repair_mask(raw).sum().sum())
-        stats = {"rows": len(df), "empty": int(raw.isna().sum().sum()), "garbage": garbage,
-                 "repaired": repaired, "emptied": garbage - repaired, **filled,
+        stats = {"rows": len(df), "empty": int(raw.isna().sum().sum()), 
+                 "garbage": int(garbage_mask(raw).sum().sum()), **filled,
                  "filled": sum(filled.values()), "capped": capped}
         return x, stats
 
@@ -553,14 +503,8 @@ class Preprocessor:
         return pd.DataFrame(self.encoder.transform(x[NOMINAL].astype(int)), columns=NOMINAL, index=x.index)
 
     def _one_hot(self, x):
-        """One-hot encoding: one 0/1 column per kept code, and one "other" column per code column."""
-        columns = {}
-        for col in NOMINAL:
-            codes = x[col].astype(int)
-            for code in self.kept[col]:
-                columns[f"{col} = {code}"] = (codes == code).astype(int)
-            columns[f"{col} = other"] = (~codes.isin(self.kept[col])).astype(int)
-        return pd.DataFrame(columns, index=x.index)
+        """One-hot encoding: one 0/1 column per code, and one "infrequent_sklearn" column for the rare ones."""
+        return self.onehot.transform(x[NOMINAL].astype(int)).astype(int)
 
     def encode(self, clean, version=None):
         """Column order, as in Phase 2/pipeline.py:
@@ -578,8 +522,8 @@ class Preprocessor:
         return self.encode(self.clean(df)[0], version)
 
     def rare_codes(self):
-        """Train codes that share the "other" column in the one-hot version, per column."""
-        return {c: len(known) - len(self.kept[c]) for c, known in zip(NOMINAL, self.encoder.categories_)}
+        """Number of train codes that share one column in the one-hot version, per column."""
+        return {c: len(codes) for c, codes in self.rare.items()}
 
 
 def preprocess(train, test):
@@ -621,7 +565,7 @@ def preprocess(train, test):
 def fill_table(d):
     """Columns that were fixed (all four files together) and the value that filled their gaps."""
     raw = pd.concat(d["raw"].values(), ignore_index=True)
-    bad, x10 = garbage_mask(raw).sum(), repair_mask(raw).sum()
+    bad = garbage_mask(raw).sum()
     value = {**dict(zip(CONTINUOUS, d["prep"].medians.statistics_)),
              **dict(zip(NOMINAL + BINARY, d["prep"].modes.statistics_))}
     rows = []
@@ -630,11 +574,10 @@ def fill_table(d):
         if empty + garbage == 0:
             continue
         v = f"{round(float(value[col]), 1):g}"
-        how = {"Exact, from period": "Exact, from period", "0 or median": f"0 or median {v}",
+        how = {"0 or median": f"0 or median {v}",
                "Median": f"Median {v}", "Most frequent": f"Most common: {v}"}[fill_plan(col)]
-        repaired = int(x10.get(col, 0))
         rows.append({"column": col, "empty": empty, "garbage": garbage, "fixed": empty + garbage,
-                     "repaired": repaired, "filled": empty + garbage - repaired, "filled_with": how})
+                     "filled_with": how})
     return pd.DataFrame(rows).sort_values("fixed", ascending=False).reset_index(drop=True)
 
 
@@ -655,13 +598,8 @@ def verify(d, train, test):
     check(all(np.isfinite(x.to_numpy(dtype=float)).all() for x in tables)
           and not any(c.isna().any().any() for c in clean.values()), "no empty values left")
     check(not any(garbage_mask(c).any().any() for c in clean.values()), "no value outside its valid range")
-    for n, c in clean.items():
-        raw, fix = d["raw"][n], repair_mask(d["raw"][n])
-        for g in REPAIR_LIMITS:
-            m, (low, high) = fix[g], prep.caps.get(g, (-np.inf, np.inf))
-            assert np.allclose(c.loc[m, g], (raw.loc[m, g] / 10).clip(low, high)), f"{n}: {g} not repaired"
-    check(all(s["empty"] + s["garbage"] == s["repaired"] + s["filled"] for s in d["stats"].values()),
-          "grades ten times too big divided by 10, every other gap filled")
+    check(all(s["empty"] + s["garbage"] == s["filled"] for s in d["stats"].values()),
+          "every empty or impossible value filled")
     check(not any(((c[g] > 0) & (c[a] == 0)).any() for c in clean.values() for g, a in
                   zip(SEM_GRADE_COLS, [f"Curricular units {s} sem (approved)" for s in ("1st", "2nd")])),
           "no grade above 0 with 0 units approved")
@@ -676,30 +614,23 @@ def verify(d, train, test):
 
     if ADD_FEATURES:
         rates = [c for c in NEW_FEATURES if "approval rate" in c]
-        check(all(c[rates].stack().between(0, 1).all() and (c["Units failed"] >= 0).all()
-                  and c[FLAGS].isin([0, 1]).all().all() for c in clean.values()),
-              "approval rates between 0 and 1, flags 0 or 1")
-        check(all((c["Passed no units"] <= c["Passed no 2nd sem units"]).all()
-                  and (c["No units enrolled"] <= 1 - c["Passed all 2nd sem units"]).all()
-                  and (c["Fees paid x approval rate"] + c["Fees unpaid x approval rate"]
-                       - c["Total approval rate"]).abs().max() < 1e-9 for c in clean.values()),
-              "new features agree with each other")
+        check(all(c[rates].stack().between(0, 1).all() for c in clean.values()), "approval rates between 0 and 1")
 
     # The two versions hold the same students: only the 9 code columns differ.
-    same, own = prep.numbers + prep.yes_no, [c for c in onehot["train"].columns if " = " in c]
+    same, own = prep.numbers + prep.yes_no, list(prep.onehot.get_feature_names_out())
     check(all(onehot[n][same].equals(label[n][same]) for n in label)
           and len(same) + len(NOMINAL) == label["train"].shape[1]
           and len(same) + len(own) == onehot["train"].shape[1],
           "numbers and yes/no columns are the same in the label and the one-hot version")
     check(all(x[own].isin([0, 1]).all().all()
-              and all((x[[c for c in own if c.startswith(col + " = ")]].sum(axis=1) == 1).all() for col in NOMINAL)
+              and all((x[[c for c in own if c.startswith(col + "_")]].sum(axis=1) == 1).all() for col in NOMINAL)
               for x in onehot.values()),
           "one-hot: every student has exactly one 1 for each code column")
     counts = {col: clean["train"][col].astype(int).value_counts() for col in NOMINAL}
-    check(all(f"{col} = other" in own and all((f"{col} = {k}" in own) == (v >= RARE_CODE_COUNT)
+    check(all(all((f"{col}_{k}" in own) == (v >= RARE_CODE_COUNT)
                                                for k, v in counts[col].items()) for col in NOMINAL)
-          and all(onehot["train"][c].sum() >= RARE_CODE_COUNT for c in own if not c.endswith("= other")),
-          f"one-hot: codes seen fewer than {RARE_CODE_COUNT} times in the train part share the 'other' column")
+          and all(onehot["train"][c].sum() >= RARE_CODE_COUNT for c in own if not c.endswith("_infrequent_sklearn")),
+          f"one-hot: codes seen fewer than {RARE_CODE_COUNT} times in the train part share one column")
 
     # Learned from the training split only: the fitted rows are exactly that split, and a row
     # transformed on its own gives the same result, so nothing is learned while transforming.
@@ -801,8 +732,7 @@ def print_report(r):
     print(g["table"].to_string(index=False))
     print(f"\nTrain rows with a garbage value: {g['train_rows']} ({g['train_pct']}%); "
           f"test rows: {g['test_rows']} ({g['test_pct']}%)")
-    print(f"  -> {g['repaired']} of the {g['total']} values (train + test) are a real grade x 10 and are divided by 10;"
-          f"\n     the other {g['total'] - g['repaired']} become nulls and are filled (app/DECISIONS.md D2)")
+    print(f"  -> all {g['total']} values (train + test) become nulls and are filled (DECISIONS.md D2)")
 
     c = r["consistency"]
     section("5. CONSISTENCY CHECKS")
@@ -813,7 +743,7 @@ def print_report(r):
     t = r["outliers"]
     section("6. OUTLIERS (inside the valid range, IQR rule)")
     print(t["table"].to_string(index=False))
-    print(f"\n0 grades: {t['zero_grade_pct']} (real, app/DECISIONS.md D5)")
+    print(f"\n0 grades: {t['zero_grade_pct']} (real, DECISIONS.md D5)")
 
     k = r["classes"]
     section("7. TARGET AND CLASS IMBALANCE")
@@ -848,8 +778,7 @@ def print_preprocessing(d):
 
     section("2. VALUES CLEANED")
     names = {"rows": "Rows", "empty": "Empty values found", "garbage": "Impossible values found",
-             "repaired": "Repaired: grade / 10", "emptied": "Other impossible -> empty",
-             "period": "Filled: unemployment, exact", "zero_grade": "Filled: grade 0, none passed",
+             "zero_grade": "Filled: grade 0, none passed",
              "median": "Filled: median", "mode": "Filled: most frequent",
              "filled": "Filled in total", "capped": "Outliers capped"}
     table = pd.DataFrame(d["stats"]).loc[list(names)].rename(index=names)
@@ -862,8 +791,7 @@ def print_preprocessing(d):
     section("3. COLUMNS")
     print(f"  Features in the file      {d['n_before']}")
     prep = d["prep"]
-    new_numbers, flags = len(prep.numbers) - len(CONTINUOUS), len(prep.yes_no) - len(BINARY)
-    print(f"  New features              {new_numbers + flags} ({new_numbers} numbers, {flags} yes/no flags)")
+    print(f"  New features              {len(prep.numbers) - len(CONTINUOUS)}")
     print(f"  Number columns            {len(prep.numbers)}")
     print(f"  Binary columns (0/1)      {len(prep.yes_no)}")
     print(f"  Code columns ({ENCODING})      {len(NOMINAL)} -> {d['n_code_columns']}")
@@ -874,8 +802,8 @@ def print_preprocessing(d):
           "For the Decision Tree and the Genetic Algorithm.")
     print(f"  One-hot version (*_onehot.csv)  {d['n_columns']['onehot']} columns: each code gets its own yes/no column "
           f"({len(NOMINAL)} -> {d['n_onehot_columns']}). For KNN and the MLP.")
-    print(f"  Train codes seen fewer than {RARE_CODE_COUNT} times, sharing one 'other' column: {d['rare']}")
-    print(f"  Values with a code never seen in training (label: -1, one-hot: 'other'): {d['unseen']}")
+    print(f"  Train codes seen fewer than {RARE_CODE_COUNT} times, sharing one column: {d['rare']}")
+    print(f"  Values with a code never seen in training (label: -1, one-hot: the shared column): {d['unseen']}")
 
     section("4. TARGET")
     print(f"  Labels: {d['labels']}")

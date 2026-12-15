@@ -1,9 +1,4 @@
-# Fetched by "Create Desktop Icon.bat" (too big for GitHub)
 .venv/
-app/node_modules/
-app/python/
-app/electron.zip
-app/electron-new/
 
 # Temporary files
 __pycache__/

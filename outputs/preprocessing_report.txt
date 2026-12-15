@@ -14,54 +14,51 @@
 Rows                           2477         531   531       885  4424
 Empty values found             1022         229   202       329  1782
 Impossible values found         175          37    32        77   321
-Repaired: grade / 10             40           5     9        23    77
-Other impossible -> empty       135          32    23        54   244
-Filled: unemployment, exact      51          13     5        11    80
 Filled: grade 0, none passed     55           6     9        24    94
-Filled: median                  521         109    91       171   892
+Filled: median                  612         127   105       205  1049
 Filled: most frequent           530         133   120       177   960
-Filled in total                1157         261   225       383  2026
+Filled in total                1197         266   234       406  2103
 Outliers capped                   0           0     0         0     0
 
 Empty or impossible before: 2103   after: 0
 Outliers: keep
 
-                                column  empty  garbage  fixed  repaired  filled        filled_with
-                       Admission grade    172       53    225        20     205       Median 126.2
-        Previous qualification (grade)    153       53    206        16     190       Median 133.1
-      Curricular units 2nd sem (grade)    145       53    198        19     179   0 or median 12.2
-      Curricular units 1st sem (grade)    138       53    191        22     169   0 or median 12.3
-                   Mother's occupation    179        0    179         0     179     Most common: 9
-                   Father's occupation    179        0    179         0     179     Most common: 9
-                     Age at enrollment    134       44    178         0     178          Median 20
-                Mother's qualification    132        0    132         0     132     Most common: 1
-                Father's qualification    130        0    130         0     130    Most common: 37
-               Tuition fees up to date     90        0     90         0      90     Most common: 1
-                                Debtor     90        0     90         0      90     Most common: 0
-                    Scholarship holder     82        0     82         0      82     Most common: 0
-                     Unemployment rate     80        0     80         0      80 Exact, from period
-                                Gender     78        0     78         0      78     Most common: 0
-Curricular units 1st sem (evaluations)      0       20     20         0      20           Median 8
-   Curricular units 1st sem (enrolled)      0       16     16         0      16           Median 6
-Curricular units 2nd sem (evaluations)      0       16     16         0      16           Median 8
-   Curricular units 2nd sem (enrolled)      0       13     13         0      13           Median 6
+                                column  empty  garbage  fixed      filled_with
+                       Admission grade    172       53    225     Median 126.3
+        Previous qualification (grade)    153       53    206     Median 133.1
+      Curricular units 2nd sem (grade)    145       53    198 0 or median 12.2
+      Curricular units 1st sem (grade)    138       53    191 0 or median 12.3
+                   Mother's occupation    179        0    179   Most common: 9
+                   Father's occupation    179        0    179   Most common: 9
+                     Age at enrollment    134       44    178        Median 20
+                Mother's qualification    132        0    132   Most common: 1
+                Father's qualification    130        0    130  Most common: 37
+               Tuition fees up to date     90        0     90   Most common: 1
+                                Debtor     90        0     90   Most common: 0
+                    Scholarship holder     82        0     82   Most common: 0
+                     Unemployment rate     80        0     80      Median 11.1
+                                Gender     78        0     78   Most common: 0
+Curricular units 1st sem (evaluations)      0       20     20         Median 8
+   Curricular units 1st sem (enrolled)      0       16     16         Median 6
+Curricular units 2nd sem (evaluations)      0       16     16         Median 8
+   Curricular units 2nd sem (enrolled)      0       13     13         Median 6
 
 ==============================================================================
 3. COLUMNS
 ==============================================================================
   Features in the file      36
-  New features              17 (12 numbers, 5 yes/no flags)
-  Number columns            31
-  Binary columns (0/1)      13
+  New features              8
+  Number columns            27
+  Binary columns (0/1)      8
   Code columns (label)      9 -> 9
-  Columns scaled (standard) 40
-  Ready for the models      53
+  Columns scaled (standard) 36
+  Ready for the models      44
 
   Two versions are saved. Numbers and yes/no columns are the same in both.
-  Label version   (*_ready.csv)   53 features: each code column is one number. For the Decision Tree and the Genetic Algorithm.
-  One-hot version (*_onehot.csv)  143 columns: each code gets its own yes/no column (9 -> 99). For KNN and the MLP.
-  Train codes seen fewer than 10 times, sharing one 'other' column: {'Marital status': 2, 'Application mode': 4, 'Course': 1, 'Previous qualification': 7, 'Nacionality': 14, "Mother's qualification": 19, "Father's qualification": 19, "Mother's occupation": 16, "Father's occupation": 27}
-  Values with a code never seen in training (label: -1, one-hot: 'other'): {'train': 0, 'validation': 6, 'test': 5, 'test.csv': 12}
+  Label version   (*_ready.csv)   44 features: each code column is one number. For the Decision Tree and the Genetic Algorithm.
+  One-hot version (*_onehot.csv)  134 columns: each code gets its own yes/no column (9 -> 99). For KNN and the MLP.
+  Train codes seen fewer than 10 times, sharing one column: {'Marital status': 2, 'Application mode': 4, 'Course': 1, 'Previous qualification': 7, 'Nacionality': 14, "Mother's qualification": 19, "Father's qualification": 19, "Mother's occupation": 16, "Father's occupation": 27}
+  Values with a code never seen in training (label: -1, one-hot: the shared column): {'train': 0, 'validation': 6, 'test': 5, 'test.csv': 12}
 
 ==============================================================================
 4. TARGET
@@ -75,16 +72,15 @@ Curricular units 2nd sem (evaluations)      0       16     16         0      16 
   PASS  every train.csv row is in exactly one split
   PASS  no empty values left
   PASS  no value outside its valid range
-  PASS  grades ten times too big divided by 10, every other gap filled
+  PASS  every empty or impossible value filled
   PASS  no grade above 0 with 0 units approved
   PASS  real 0 grades unchanged
   PASS  same columns in every split, without id and Target
   PASS  no row lost or moved (test.csv still has 885)
-  PASS  approval rates between 0 and 1, flags 0 or 1
-  PASS  new features agree with each other
+  PASS  approval rates between 0 and 1
   PASS  numbers and yes/no columns are the same in the label and the one-hot version
   PASS  one-hot: every student has exactly one 1 for each code column
-  PASS  one-hot: codes seen fewer than 10 times in the train part share the 'other' column
+  PASS  one-hot: codes seen fewer than 10 times in the train part share one column
   PASS  rules learned from the training split only
   PASS  a student gets the same result alone or in a group
   PASS  the 8 saved files hold the same columns, rows and values (Target last)

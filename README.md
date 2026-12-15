@@ -1,29 +1,28 @@
 # Academic Success Prediction
 
 AI course project: predict whether a student graduates, drops out or stays enrolled.
-Phase 1 (checking and preparing the data) is done. Phase 2 (the models) is next.
+Phase 1 checks and prepares the data. Phase 2 trains and compares the models.
 
 New to the project? Read [DISCUSSION.md](DISCUSSION.md) first.
 
-## Open the app
-
-You need 64-bit Windows and [Python 3.12 or newer](https://www.python.org/downloads/).
-
-1. Clone this repository.
-2. Double-click **Create Desktop Icon.bat**. The first time, it downloads what the app needs, which takes a few minutes.
-3. From then on, open **Student Analysis** from your desktop.
-
-If you move the folder, run the file again.
-
 ## Run the code
 
-After step 2 above, from the project folder:
+You need 64-bit [Python 3.12 or newer](https://www.python.org/downloads/). Open a terminal in the project folder.
+
+1. Install the libraries, once:
 
 ```
-.venv\Scripts\python phase1.py
+py -m pip install -r requirements.txt
 ```
 
-If your code needs a new library, add it to `requirements.txt`. Everyone else then runs **Create Desktop Icon.bat** again to get it.
+2. Run Phase 1, then Phase 2:
+
+```
+py phase1.py
+py "Phase 2/pipeline.py"
+```
+
+If your code needs a new library, add it to `requirements.txt`. Everyone else then runs the first command again to get it.
 
 ## Open the notebook in Google Colab
 
@@ -37,11 +36,11 @@ If your code needs a new library, add it to `requirements.txt`. Everyone else th
 |---|---|
 | `Academic_Success_Prediction.ipynb` | The Google Colab notebook: the same steps as `phase1.py`, with charts |
 | `phase1.py` | All the data checks and the preparation |
+| `Phase 2/` | The models: the Colab notebook, the complete Python file, the Kaggle predictions and the plan |
 | `outputs/` | The prepared files for Phase 2, and the text reports |
 | `original files/` | The data and the project description we were given |
 | `report/` | The Phase 1 documentation |
-| `app/` | The Student Analysis app |
-| `app/DECISIONS.md` | Every choice we made and why (the app's Why? buttons read it) |
+| `DECISIONS.md` | Every choice we made and why |
 
 ## Working together
 
