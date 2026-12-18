@@ -94,6 +94,7 @@ Everyone should be able to say this:
 - Every model scores 0.6 to 2.6 points higher on our test group than in cross-validation. So this group of 531 students is a little easier than average. That is luck, not a mistake.
 - 80.0% is a real result, and we report it. But on new students, such as Kaggle's, we expect **about 77%**.
 - We also tried stronger models that the project does not allow us to hand in. They stop at 77 to 78% too. So the limit comes from the data: many Enrolled students look just like graduates or dropouts.
+- **Kaggle confirmed it:** our `submission.csv` scored **77.65%** on the public leaderboard (344 of 443 students).
 
 Section 5 explains this in more detail.
 
@@ -102,6 +103,24 @@ Section 5 explains this in more detail.
 Before we looked at the test group, we wrote down a rule: **the Kaggle model is the one with the best cross-validation accuracy.** That is the MLP, with 77.4% against the Decision Tree's 76.1% and KNN's 75.7%.
 
 Why not just pick the test winner? If we choose a model *because* of its test score, that score is no longer a fair check. This time both ways pick the same model, the MLP.
+
+### How we raised the accuracy
+
+Everyone should know this, because "what did you do to improve it?" is a likely question. The full story is in `Accuracy_Improvement_Report.pdf`, which we hand in.
+
+Our first working version (8 December) gave all three models the same 11 features chosen by the Genetic Algorithm, with label encoding only. Its best model was the Decision Tree, with 76.4% in cross-validation. We then changed **the preparation of the data, not the models**:
+
+| What we changed | Why | Effect |
+|---|---|---|
+| 8 new features, such as the share of subjects passed | KNN only measures distances. It can't work out "passed 5 of 6" by itself | KNN 70.2% → 75.0% |
+| A one-hot version of the data for KNN and the MLP | A course code is a name, not an amount | MLP 76.1% → 77.2% |
+| KNN and the MLP use all 134 columns, not the tree's 12 | The Genetic Algorithm picks what suits a tree | MLP 74.7% → 77.2% |
+| A strong alpha for the MLP (up to 3) | With 134 columns the network memorizes unless alpha punishes large weights | MLP 71.4% → 77.2% |
+| Tuning every model | Default settings overfit, the tree most of all | Tree 68.7% → 76.1% |
+
+Measured fairly, by repeating cross-validation 30 times, the **MLP went from 74.8% to 77.3%**, KNN from 73.3% to 76.5% and the tree from 75.4% to 75.8%. The MLP became our best model, so it took over the Kaggle predictions from the tree.
+
+What did **not** help: wider tuning of the tree, other versions of the Genetic Algorithm, bigger networks, better repair of damaged values, and averaging many models. The last one gained about half a point in cross-validation, but every such file we uploaded to Kaggle scored the same as or lower than our single MLP.
 
 ### Where to look
 
@@ -547,6 +566,10 @@ The MLP wins by 1.3 points. It is also the best on the test group, so this time 
 
 **What score to expect.** About 77%, not 80%. Our test group is a slightly easy group (section 5 explains how we know). Kaggle's public leaderboard also uses only about 442 of the 885 students, so anything from 73% to 81% can happen by luck. Do not be alarmed by a score a few points under 80%.
 
+**What we got:** **77.65%** on the public leaderboard (344 of 443 students), exactly what we expected. The final ranking uses the other half of the students (the private leaderboard), which is shown only after the competition ends.
+
+**Other files we tried.** Kaggle allows 4 uploads a day, so we also uploaded files that average many models, and files that change only the few students where many models agree against the MLP. None scored higher than 77.65% (the best one tied it). We kept our MLP's file, because it comes straight from the pipeline we hand in.
+
 **Rules to remember:** register on Kaggle as **one team** before submitting. Individual submissions don't count, and the limit is 4 per day.
 
 **Where to look:** notebook, section 8, and the file `Phase 2/submission.csv`.
@@ -556,6 +579,8 @@ The MLP wins by 1.3 points. It is also the best on the test group, so this time 
 - **Which model made the Kaggle file, and why?** "The MLP. We decided before seeing the test results to pick the model with the best cross-validation accuracy. That is the MLP with 77.4%, ahead of the Decision Tree with 76.1% and KNN with 75.7%."
 - **Why not just pick the winner on the test group?** "Then the test score would no longer be a fair check, because we would have used it to make a choice. This time both ways pick the MLP."
 - **What score do you expect on Kaggle?** "About 77%. Our test group is a slightly easy group, and the public leaderboard uses only part of the 885 students, so a few points more or less can happen by luck."
+- **What did you get on Kaggle?** "77.65% on the public leaderboard, 344 of 443 students. We expected about 77%."
+- **Did you try to get a higher Kaggle score?** "Yes. Averages of many models gained about half a point in cross-validation, but none scored higher on Kaggle, and half a point is about 2 students on the public half, which luck can hide. So we kept the MLP from our pipeline."
 - **Why train it again on all students?** "The settings are already chosen, so it can now learn from every student whose result we know."
 - **How do you know the file is correct?** "The code checks that it has 885 rows, that no id repeats, and that every prediction is Graduate, Dropout or Enrolled. Otherwise it stops."
 - **What do alpha and the learning rate do in the MLP?** "Alpha punishes large weights, so the network memorizes less. The learning rate is how big each correction is."
