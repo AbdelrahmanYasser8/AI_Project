@@ -40,6 +40,8 @@ If your code needs a new library, add it to `requirements.txt`. Everyone else th
 | `outputs/` | The prepared files for Phase 2, and the text reports |
 | `original files/` | The data and the project description we were given |
 | `report/` | The Phase 1 documentation |
+| `Project_Report.pdf` | The full report for Moodle: Phase 1, Phase 2 and the accuracy report |
+| `AI_Project_Submission.zip` | The complete project, ready to upload to Moodle |
 | `DECISIONS.md` | Every choice we made and why |
 
 ## Working together
