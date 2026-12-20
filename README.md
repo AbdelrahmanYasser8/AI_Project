@@ -34,6 +34,7 @@ If your code needs a new library, add it to `requirements.txt`. Everyone else th
 
 | Path | What it is |
 |---|---|
+| `Project_Colab_Notebook.ipynb` | The complete code in one Google Colab notebook, Phase 1 and Phase 2. It needs only `train.csv` and `test.csv` |
 | `Academic_Success_Prediction.ipynb` | The Google Colab notebook: the same steps as `phase1.py`, with charts |
 | `phase1.py` | All the data checks and the preparation |
 | `Phase 2/` | The models: the Colab notebook, the complete Python file, the Kaggle predictions and the plan |
